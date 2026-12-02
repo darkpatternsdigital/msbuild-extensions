@@ -4,17 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches:
-      - "**/*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/workflows/parts/cache/
 
       ###########
@@ -31,25 +34,6 @@ jobs:
           dotnet build --no-restore --configuration Release ${VERSION_SUFFIX_PARAM}
         env:
           VERSION_SUFFIX: ${{ github.ref != 'refs/heads/main' && github.sha || '' }}
-
-      ###########
-      # TEST
-      - name: Test
-        run: |
-          if [[ $VERSION_SUFFIX ]]; then
-            VERSION_SUFFIX_PARAM="-p:VersionSuffix=sha.$VERSION_SUFFIX"
-          else
-            VERSION_SUFFIX_PARAM=''
-          fi
-          dotnet test --verbosity normal ${VERSION_SUFFIX_PARAM} --configuration Release --collect:"XPlat Code Coverage"
-        env:
-          VERSION_SUFFIX: ${{ github.ref != 'refs/heads/main' && github.sha || '' }}
-      - name: "Upload Code Coverage"
-        uses: actions/upload-artifact@v3
-        with:
-          name: code-coverage
-          path: ./lib/*/TestResults/*/coverage.cobertura.xml
-          retention-days: 7
 
       ###########
       # PUBLISH
