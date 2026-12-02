@@ -7,8 +7,11 @@ Add build tooling to MSBuild to support PNPM projects!
    the `Sdk` to match this package and the latest version. For example:
 
 	```xml
-	<Project Sdk="DarkPatterns.Build.Pnpm/0.1.4">
+	<Project Sdk="DarkPatterns.Build.Pnpm/0.3.0">
 	```
+
+   Name the project file with a `.csproj` extension so that Visual Studio and the
+   VS Code C# Dev Kit recognize the project type and can load it.
 
 3. Set the corresponding settings, including `PnpmRootPath`, `PnpmBuildScript`, etc.
 
@@ -22,9 +25,11 @@ Add build tooling to MSBuild to support PNPM projects!
 | PnpmBuildScript | The command line to run during the build phase | `pnpm run --if-present build` |
 | PnpmTestScript | The command line to run for `dotnet test` | `pnpm run --if-present test` |
 | PnpmLintScript | The command line to run for lint checks | `pnpm run --if-present lint` |
+| PnpmInstallScript | The command line to run to install packages for the workspace | `pnpm install`, or `pnpm install --frozen-lockfile` in Release mode |
 | PnpmRootPath | The path to the workspace root for the PNPM project. Should end with a `/` | `$(SolutionRoot)` or `$(ProjectDir)` |
 | LintSkipPnpm | If `'true'`, skips running the `PnpmLintScript`, even if it is set. | Not set |
 | PackPnpmOnBuild | If `'true'`, creates the npm .tgz in the `$(PackageOutputPath)` with only a build. | Not set |
+| PnpmJsonPeekVersion | The version of the `JsonPeek` package the SDK references to read `package.json`. The reference is implicit, so it needs no `PackageVersion` entry under Central Package Management. | `1.2.0` |
 
 ### Items
 
@@ -44,7 +49,8 @@ Add build tooling to MSBuild to support PNPM projects!
 
 Runs before building, linting, or restoring the project. Works with other
 instances of the Sdk to ensure that only one `pnpm install` is running at a time
-from within msbuild. Uses `--frozen-lockfile` in Release mode.
+from within msbuild, without adding any project to the solution or the build
+output. Uses `--frozen-lockfile` in Release mode.
 
 #### NodeBuild
 

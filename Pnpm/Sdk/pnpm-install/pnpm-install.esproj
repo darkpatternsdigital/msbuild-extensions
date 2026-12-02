@@ -1,3 +1,0 @@
-<Project Sdk="Microsoft.Build.NoTargets/3.7.0">
-	<Import Project="pnpm-install.targets" />
-</Project>
