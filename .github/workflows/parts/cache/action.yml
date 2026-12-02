@@ -6,9 +6,9 @@ runs:
   using: 'composite'
   steps:
     # .NET install and cache
-    - uses: actions/setup-dotnet@v4
+    - uses: actions/setup-dotnet@v6
       with:
         # The main version this project uses
-        dotnet-version: '8.0.x'
+        dotnet-version: '10.0.x'
         cache: true
         cache-dependency-path: '**/packages.lock.json'
