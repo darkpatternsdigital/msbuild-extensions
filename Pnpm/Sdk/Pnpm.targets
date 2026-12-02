@@ -34,6 +34,19 @@
         <PnpmInstallScript Condition=" '$(UseCorepack)' == 'true' and $(PnpmInstallScript.StartsWith('pnpm ')) ">corepack $(PnpmInstallScript)</PnpmInstallScript>
     </PropertyGroup>
 
+    <!--
+        NoTargets marks every ProjectReference with ReferenceOutputAssembly="false" through an ItemDefinitionGroup,
+        so that a project targeting any framework can be referenced. Visual Studio's NuGet restore only sees metadata
+        set directly on the item, and otherwise fails with NU1201 when the referenced project's framework is not
+        compatible with this project's. Copy the metadata onto the items themselves; references that explicitly set
+        ReferenceOutputAssembly="true" are left alone.
+    -->
+    <ItemGroup>
+        <ProjectReference Update="@(ProjectReference->WithMetadataValue('ReferenceOutputAssembly', 'false'))"
+            ReferenceOutputAssembly="false"
+            SkipGetTargetFrameworkProperties="true" />
+    </ItemGroup>
+
     <ItemGroup Condition=" '@(RestoreConfig)' == '' ">
         <RestoreConfig Include="$(PnpmRootPath)package.json" />
         <RestoreConfig Include="$(PnpmRootPath)pnpm-lock.yaml" />
