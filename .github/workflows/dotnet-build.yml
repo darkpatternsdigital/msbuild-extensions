@@ -15,6 +15,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # required to request the OIDC token for NuGet login
 
     steps:
       - uses: actions/checkout@v7
@@ -43,8 +44,16 @@ jobs:
         continue-on-error: true # Dependabot and other outside contributors can't push to our GitHub packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: NuGet login
+        if: ${{ github.ref == 'refs/heads/main' }}
+        id: login
+        uses: NuGet/login@v1
+        with:
+          # The nuget.org profile name (not an email address) that owns the policy
+          user: ${{ secrets.NUGET_USER }}
       - name: Publish NuGet packages to NuGet registry if new version number
         if: ${{ github.ref == 'refs/heads/main' }}
-        run: dotnet nuget push ./artifacts/package/release/*.nupkg -k ${NUGET_API_KEY} -s https://api.nuget.org/v3/index.json --skip-duplicate --no-symbols
+        run: dotnet nuget push ./artifacts/package/release/*.nupkg -k "${NUGET_API_KEY}" -s https://api.nuget.org/v3/index.json --skip-duplicate --no-symbols
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
