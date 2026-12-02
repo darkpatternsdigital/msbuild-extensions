@@ -22,17 +22,17 @@
     </PropertyGroup>
     <PropertyGroup>
         <PnpmStepRecordDir Condition=" '$(PnpmStepRecordDir)' == '' ">$(ProjectDir)node_modules\</PnpmStepRecordDir>
-        <!-- pnpm allows an install for the entire solution -->
-        <PnpmInstallProjectPath Condition=" '$(PnpmInstallProjectPath)' == '' and '$(ArtifactsPath)' != '' ">$(ArtifactsPath)/pnpm-install.csproj</PnpmInstallProjectPath>
         <PnpmInstallRecordPath Condition=" '$(PnpmInstallRecordPath)' == '' ">$(PnpmRootPath)node_modules\_.install.$(Configuration)._</PnpmInstallRecordPath>
         <PnpmLintRecordPath Condition=" '$(PnpmLintRecordPath)' == '' ">$(PnpmStepRecordDir)_.lint.$(Configuration)._</PnpmLintRecordPath>
     </PropertyGroup>
     <PropertyGroup>
         <LintSkipDotnet Condition=" '$(LintSkipDotnet)' == '' ">true</LintSkipDotnet>
     </PropertyGroup>
-    <ItemGroup>
-        <ProjectReference Include="$(PnpmInstallProjectPath)" />
-    </ItemGroup>
+    <PropertyGroup>
+        <PnpmInstallScript Condition=" '$(PnpmInstallScript)' == '' and '$(Configuration)' != 'Release' ">pnpm install</PnpmInstallScript>
+        <PnpmInstallScript Condition=" '$(PnpmInstallScript)' == '' and '$(Configuration)' == 'Release' ">pnpm install --frozen-lockfile</PnpmInstallScript>
+        <PnpmInstallScript Condition=" '$(UseCorepack)' == 'true' and $(PnpmInstallScript.StartsWith('pnpm ')) ">corepack $(PnpmInstallScript)</PnpmInstallScript>
+    </PropertyGroup>
 
     <ItemGroup Condition=" '@(RestoreConfig)' == '' ">
         <RestoreConfig Include="$(PnpmRootPath)package.json" />
@@ -62,8 +62,16 @@
         <PnpmPackagedFiles Include="@(CompileConfig)" />
         <PnpmPackagedFiles Condition="Exists('.npmignore')" Include=".npmignore" />
     </ItemGroup>
+    <PropertyGroup>
+        <PnpmJsonPeekVersion Condition=" '$(PnpmJsonPeekVersion)' == '' ">1.2.0</PnpmJsonPeekVersion>
+    </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="JsonPeek" Version="1.2.0" PrivateAssets="All" />
+        <!--
+            IsImplicitlyDefined marks this as an SDK-provided reference, which lets it carry its own version
+            when the consuming repository uses Central Package Management (otherwise NU1008 is raised).
+            Set PnpmJsonPeekVersion to use a different version.
+        -->
+        <PackageReference Include="JsonPeek" Version="$(PnpmJsonPeekVersion)" PrivateAssets="All" IsImplicitlyDefined="true" />
     </ItemGroup>
 
     <Target Name="_LoadPackageJson" BeforeTargets="PnpmPack">
@@ -81,41 +89,22 @@
         </PropertyGroup>
     </Target>
 
-    <Target Name="SetupRootInstalProject"
-        Condition=" '$(ArtifactsPath)' != '' "
-        BeforeTargets="CollectPackageReferences;_GenerateRestoreProjectPathItemsAllFrameworks"
-        Inputs="$(MSBuildThisFileDirectory)pnpm-install/pnpm-install.targets"
-        Outputs="$(PnpmInstallProjectPath)"
-    >
-        <PropertyGroup>
-            <PnpmInstallProjectContents><![CDATA[
-<Project Sdk="Microsoft.Build.NoTargets/3.7.0">
-	<PropertyGroup>
-		<PnpmRootPath>$(PnpmRootPath)</PnpmRootPath>
-	</PropertyGroup>
-	<Import Project="$(MSBuildThisFileDirectory)pnpm-install/pnpm-install.targets" Condition="exists('$(MSBuildThisFileDirectory)pnpm-install/pnpm-install.targets')" />
-</Project>
-            ]]></PnpmInstallProjectContents>
-        </PropertyGroup>
-        <WriteLinesToFile
-            File="$(PnpmInstallProjectPath)"
-            Overwrite="true"
-            Lines="$(PnpmInstallProjectContents)" />
-    </Target>
-
+    <!--
+        pnpm installs for the entire workspace, so the install is delegated to a shared project via the MSBuild
+        task. Every project passes the same global properties, so MSBuild only runs it once per build and never
+        in parallel. Design-time builds (Visual Studio, C# Dev Kit) do not run any of the targets this hooks.
+    -->
     <Target Name="PnpmInstall"
-        BeforeTargets="Restore;_GenerateProjectRestoreGraph"
+        BeforeTargets="Restore;_GenerateProjectRestoreGraph;BeforeBuild"
         Inputs="@(RestoreConfig)"
         Outputs="$(PnpmInstallRecordPath)"
-        Condition=" '$(PnpmRootPath)' != '' and '$(PnpmInstallProjectPath)' == '' ">
-        <Warning
-            Code="DPD_PNPM_001"
-            Text="Ensure &lt;UseArtifactsOutput&gt;true&lt;/UseArtifactsOutput&gt; is added to your Directory.Build.Props or set the location for a generated project in PnpmInstallProjectPath." />
-        <MsBuild
-            Projects="$(MSBuildThisFileDirectory)pnpm-install/pnpm-install.esproj"
+        Condition=" '$(PnpmRootPath)' != '' and '$(PnpmInstallScript)' != '' ">
+        <MSBuild
+            Projects="$(MSBuildThisFileDirectory)pnpm-install/pnpm-install.proj"
             Targets="PnpmInstall"
             BuildInParallel="false"
-            Properties="SolutionRoot=$(PnpmRootPath)" />
+            Properties="PnpmRootPath=$([MSBuild]::Escape('$(PnpmRootPath)'));PnpmInstallScript=$([MSBuild]::Escape('$(PnpmInstallScript)'));PnpmInstallRecordPath=$([MSBuild]::Escape('$(PnpmInstallRecordPath)'))"
+            RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />
     </Target>
 
 
@@ -128,6 +117,7 @@
     <Target Name="NodeBuild"
         Condition="'$(PnpmBuildScript)' != ''"
         BeforeTargets="Build"
+        DependsOnTargets="PnpmInstall"
         Inputs="@(PnpmCompile);@(RestoreConfig);@(CompileConfig)"
         Outputs="@(CompileOutputs)">
         <Exec WorkingDirectory="$(ProjectDir)" Command="$(PnpmBuildScript)" />
@@ -141,7 +131,7 @@
 
     <Target Name="_PnpmLint"
         BeforeTargets="BeforeBuild;Lint"
-        DependsOnTargets="PrepareLint"
+        DependsOnTargets="PnpmInstall;PrepareLint"
         Condition="'$(PnpmLintScript)' != '' and '$(LintSkipPnpm)' != 'true' "
         Inputs="@(PnpmCompile);@(RestoreConfig);@(CompileConfig)"
         Outputs="$(PnpmLintRecordPath)">

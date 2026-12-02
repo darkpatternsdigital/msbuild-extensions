@@ -1,0 +1,19 @@
+<!--
+  Runs `pnpm install` for a pnpm workspace root.
+
+  This is intentionally a bare MSBuild file: it uses no SDK, is never restored, is never
+  referenced as a project, and writes no obj/bin output. It is only ever invoked via the
+  MSBuild task from the PnpmInstall target in Pnpm.targets. Because every project in a
+  build invokes it with the same global properties, MSBuild runs it at most once per build
+  and never concurrently, no matter how many projects share the workspace root.
+-->
+<Project DefaultTargets="PnpmInstall">
+    <Target Name="PnpmInstall">
+        <Error Condition=" '$(PnpmRootPath)' == '' " Text="PnpmRootPath must be provided." />
+        <Error Condition=" '$(PnpmInstallScript)' == '' " Text="PnpmInstallScript must be provided." />
+
+        <Exec WorkingDirectory="$(PnpmRootPath)" Command="$(PnpmInstallScript)" />
+        <MakeDir Condition=" '$(PnpmInstallRecordPath)' != '' " Directories="$([System.IO.Path]::GetDirectoryName('$(PnpmInstallRecordPath)'))" />
+        <Touch Condition=" '$(PnpmInstallRecordPath)' != '' " AlwaysCreate="true" ForceTouch="true" Files="$(PnpmInstallRecordPath)" />
+    </Target>
+</Project>
