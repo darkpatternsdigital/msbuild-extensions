@@ -10,3 +10,15 @@ updates:
       common-updates:
         applies-to: version-updates
         patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    # Also covers the composite action in .github/workflows/parts
+    directories:
+      - "/"
+      - "/.github/workflows/parts/cache"
+    schedule:
+      interval: "weekly"
+
+    groups:
+      actions-updates:
+        patterns: ["*"]
